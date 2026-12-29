@@ -1,0 +1,78 @@
+name: Build LineageOS 15.1 Go for Lenovo K10a40
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - lineage-15.1
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Free Up Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf "/usr/local/share/boost"
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          sudo apt-get purge -y azure-cli google-cloud-cli hhvm google-chrome-stable firefox powershell mono-devel || true
+          sudo apt-get clean
+          df -h
+
+      - name: Install Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib \
+            gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev \
+            lib32readline-dev lib32z1-dev liblz4-tool libncurses5 \
+            libncurses5-dev libsdl1.2-dev libssl-dev libxml2 \
+            libxml2-utils lzop pngcrush rsync schedtool squashfs-tools \
+            xsltproc yasm zlib1g-dev openjdk-8-jdk python2
+
+      - name: Setup Python 2 Symlink
+        run: |
+          sudo ln -sf /usr/bin/python2 /usr/bin/python || true
+
+      - name: Install Repo Tool
+        run: |
+          mkdir -p ~/bin
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+x ~/bin/repo
+          sudo ln -sf ~/bin/repo /usr/local/bin/repo
+
+      - name: Configure Git Identity
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+
+      - name: Initialize Repo and Sync
+        run: |
+          mkdir -p ~/lineage
+          cd ~/lineage
+          repo init -u https://github.com/LineageOS/android.git -b lineage-15.1
+
+          mkdir -p .repo/local_manifests
+          cp "$GITHUB_WORKSPACE/.repo/local_manifests/K10a40.xml" .repo/local_manifests/K10a40.xml
+
+          repo sync -c -j"$(nproc --all)" --force-sync --no-tags --no-clone-bundle
+
+      - name: Setup Build Environment and Build
+        run: |
+          cd ~/lineage
+          export ANDROID_JACK_VM_ARGS="-Xmx4g -Dfile.encoding=UTF-8 -XX:+TieredCompilation"
+          source build/envsetup.sh
+          lunch lineage_K10a40-userdebug
+          mka bacon
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineage-15.1-Go-K10a40-zip
+          path: ~/lineage/out/target/product/K10a40/lineage-*.zip
