@@ -67,6 +67,19 @@ jobs:
           cp "$GITHUB_WORKSPACE/.repo/local_manifests/K10a40.xml" .repo/local_manifests/K10a40.xml
           repo sync -c -j"$(nproc --all)" --force-sync --no-tags --no-clone-bundle
 
+      - name: Patch Legacy MTK Sepolicy Neverallow Violations
+        run: |
+          cd ~/lineage
+          for dir in device/lenovo/K10a40 vendor/lenovo/K10a40; do
+            [ -d "$dir" ] || continue
+            grep -rnE "allow[[:space:]]+(system_server[[:space:]]+dalvikcache_data_file:file|init[[:space:]]+device:chr_file|fsck[[:space:]]+block_device:blk_file)" "$dir" || true
+            find "$dir" -name "*.te" -exec sed -i -E \
+              -e 's/^([[:space:]]*allow[[:space:]]+system_server[[:space:]]+dalvikcache_data_file:file[^;]*;)/# \1/' \
+              -e 's/^([[:space:]]*allow[[:space:]]+init[[:space:]]+device:chr_file[^;]*;)/# \1/' \
+              -e 's/^([[:space:]]*allow[[:space:]]+fsck[[:space:]]+block_device:blk_file[^;]*;)/# \1/' \
+              {} +
+          done
+
       - name: Setup Build Environment and Build
         run: |
           cd ~/lineage
