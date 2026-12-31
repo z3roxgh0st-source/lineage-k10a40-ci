@@ -4,7 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - lineage-15.1
       - main
 
 jobs:
@@ -17,10 +16,7 @@ jobs:
 
       - name: Free Up Disk Space
         run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf "/usr/local/share/boost"
-          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          sudo rm -rf /usr/share/dotnet /opt/ghc "/usr/local/share/boost" "$AGENT_TOOLSDIRECTORY"
           sudo apt-get purge -y azure-cli google-cloud-cli hhvm google-chrome-stable firefox powershell mono-devel || true
           sudo apt-get clean
           df -h
@@ -36,9 +32,19 @@ jobs:
             libxml2-utils lzop pngcrush rsync schedtool squashfs-tools \
             xsltproc yasm zlib1g-dev openjdk-8-jdk python2
 
-      - name: Setup Python 2 Symlink
+      - name: Setup Python 2, Java 8, and TLS
         run: |
           sudo ln -sf /usr/bin/python2 /usr/bin/python || true
+          JAVA8_BIN="$(dirname "$(readlink -f /usr/lib/jvm/java-8-openjdk-amd64/bin/java)")"
+          JAVA8_HOME="$(dirname "$JAVA8_BIN")"
+          sudo update-alternatives --set java "$JAVA8_HOME/jre/bin/java" 2>/dev/null || sudo update-alternatives --set java "$JAVA8_HOME/bin/java" || true
+          sudo update-alternatives --set javac "$JAVA8_HOME/bin/javac" 2>/dev/null || true
+          echo "JAVA_HOME=$JAVA8_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA8_HOME/bin" >> "$GITHUB_PATH"
+          if [ -f /etc/java-8-openjdk/security/java.security ]; then
+            sudo sed -i 's/TLSv1, //g; s/TLSv1.1, //g' /etc/java-8-openjdk/security/java.security || true
+          fi
+          java -version
 
       - name: Install Repo Tool
         run: |
@@ -56,7 +62,7 @@ jobs:
         run: |
           mkdir -p ~/lineage
           cd ~/lineage
-          repo init -u https://github.com/LineageOS/android.git -b lineage-15.1
+          repo init -u https://github.com/LineageOS/android.git -b lineage-15.1 --depth=1
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/.repo/local_manifests/K10a40.xml" .repo/local_manifests/K10a40.xml
           repo sync -c -j"$(nproc --all)" --force-sync --no-tags --no-clone-bundle
@@ -64,13 +70,19 @@ jobs:
       - name: Setup Build Environment and Build
         run: |
           cd ~/lineage
-          export ANDROID_JACK_VM_ARGS="-Xmx4g -Dfile.encoding=UTF-8 -XX:+TieredCompilation"
+          export JAVA_HOME="/usr/lib/jvm/java-8-openjdk-amd64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          export JACK_SERVER_VM_ARGUMENTS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
+          export ANDROID_JACK_VM_ARGUMENTS="$JACK_SERVER_VM_ARGUMENTS"
           source build/envsetup.sh
           lunch lineage_K10a40-userdebug
-          mka bacon
+          mka bacon -j"$(nproc --all)"
 
       - name: Upload Build Artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lineage-15.1-Go-K10a40-zip
           path: ~/lineage/out/target/product/K10a40/lineage-*.zip
+          if-no-files-found: ignore
