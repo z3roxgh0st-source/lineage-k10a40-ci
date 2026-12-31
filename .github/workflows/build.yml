@@ -57,10 +57,8 @@ jobs:
           mkdir -p ~/lineage
           cd ~/lineage
           repo init -u https://github.com/LineageOS/android.git -b lineage-15.1
-
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/.repo/local_manifests/K10a40.xml" .repo/local_manifests/K10a40.xml
-
           repo sync -c -j"$(nproc --all)" --force-sync --no-tags --no-clone-bundle
 
       - name: Setup Build Environment and Build
