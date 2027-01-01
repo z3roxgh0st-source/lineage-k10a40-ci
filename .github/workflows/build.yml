@@ -63,6 +63,7 @@ jobs:
           mkdir -p ~/lineage
           cd ~/lineage
           repo init -u https://github.com/LineageOS/android.git -b lineage-15.1 --depth=1
+          rm -rf .repo/local_manifests
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/.repo/local_manifests/K10a40.xml" .repo/local_manifests/K10a40.xml
           repo sync -c -j"$(nproc --all)" --force-sync --no-tags --no-clone-bundle
@@ -86,16 +87,26 @@ jobs:
           export JAVA_HOME="/usr/lib/jvm/java-8-openjdk-amd64"
           export PATH="$JAVA_HOME/bin:$PATH"
           java -version
+          export USE_CCACHE=1
+          export CCACHE_EXEC=/usr/bin/ccache
+          ccache -M 15G || true
           export JACK_SERVER_VM_ARGUMENTS="-Dfile.encoding=UTF-8 -XX:+TieredCompilation -Xmx4g"
           export ANDROID_JACK_VM_ARGUMENTS="$JACK_SERVER_VM_ARGUMENTS"
           source build/envsetup.sh
           lunch lineage_K10a40-userdebug
           mka bacon -j"$(nproc --all)"
 
+      - name: Stage Build Artifact
+        if: always()
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cp -f "$HOME/lineage/out/target/product/K10a40"/lineage-*.zip "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
+          ls -la "$GITHUB_WORKSPACE/artifacts"
+
       - name: Upload Build Artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lineage-15.1-Go-K10a40-zip
-          path: ~/lineage/out/target/product/K10a40/lineage-*.zip
+          path: artifacts/lineage-*.zip
           if-no-files-found: ignore
