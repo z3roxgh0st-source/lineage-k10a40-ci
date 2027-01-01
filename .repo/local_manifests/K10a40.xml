@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
-  <remove-project name="LineageOS/android_device_lenovo_K10a40" />
-  <remove-project name="LineageOS/android_vendor_lenovo_K10a40" />
-
   <project path="device/lenovo/K10a40"
            name="ahmedhussum-stack/android_device_lenovo_K10a40"
            remote="github"
